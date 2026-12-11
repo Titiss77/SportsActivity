@@ -4,3 +4,5 @@ htdocs/.php-cs-fixer.cache
 
 *.sql*
 *.png
+
+docs/context_part*.txt
