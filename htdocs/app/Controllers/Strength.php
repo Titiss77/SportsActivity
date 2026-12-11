@@ -32,26 +32,49 @@ class Strength extends BaseController
 
         $userId = auth()->id();
         $workoutModel = new StrengthWorkoutModel();
-        
-        $workout = $workoutModel->where('strava_activity_id', $id)->where('user_id', $userId)->first();
-        if (!$workout && is_numeric($id)) {
-            $workout = $workoutModel->where('id', (int)$id)->where('user_id', $userId)->first();
-        }
+        $requestedProvider = $this->request->getGet('provider');
+        $isLocalWorkout = $this->request->getGet('local') === '1';
+        $provider = (string) ($requestedProvider ?? 'strava');
 
-        if (!$workout) {
-            $activityModel = new ActivityModel();
-            $stravaActivity = $activityModel->where('strava_activity_id', $id)->where('user_id', $userId)->first();
+        if ($isLocalWorkout) {
+            $workout = $workoutModel->where('id', (int) $id)->where('user_id', $userId)->first();
 
-            if (!$stravaActivity) {
+            if (!$workout) {
                 throw PageNotFoundException::forPageNotFound();
             }
+        } else {
+            $workout = $workoutModel->where('provider', $provider)
+                ->where('provider_activity_id', $id)
+                ->where('user_id', $userId)
+                ->first();
 
-            $workout = [
-                'id'                 => null, 
-                'strava_activity_id' => $stravaActivity['strava_activity_id'],
-                'date'               => $stravaActivity['started_at'],
-                'notes'              => ''
-            ];
+            if (!$workout) {
+                $activityModel = new ActivityModel();
+                $activity = $activityModel->where('provider', $provider)
+                    ->where('provider_activity_id', $id)
+                    ->where('user_id', $userId)
+                    ->first();
+
+                if (!$activity && $requestedProvider === null && is_numeric($id)) {
+                    $workout = $workoutModel->where('id', (int) $id)
+                        ->where('user_id', $userId)
+                        ->first();
+                }
+
+                if (!$activity && !$workout) {
+                    throw PageNotFoundException::forPageNotFound();
+                }
+
+                if ($activity) {
+                    $workout = [
+                        'id' => null,
+                        'provider' => $activity['provider'],
+                        'provider_activity_id' => $activity['provider_activity_id'],
+                        'date' => $activity['started_at'],
+                        'notes' => '',
+                    ];
+                }
+            }
         }
 
         $setModel = new WorkoutSetModel();
@@ -84,6 +107,15 @@ class Strength extends BaseController
             'exercises'   => $exercises,
             'totalVolume' => $totalVolume
         ]);
+    }
+
+    public function localWorkout($id = null)
+    {
+        if ($id === null || !is_numeric($id)) {
+            throw PageNotFoundException::forPageNotFound();
+        }
+
+        return redirect()->to(site_url('workout/' . (int) $id . '?local=1'));
     }
 
     public function exercise($id = null)
@@ -119,7 +151,8 @@ class Strength extends BaseController
     {
         $date = $this->request->getGet('date') ?? date('Y-m-d');
         $name = $this->request->getGet('name') ?? 'Nouvelle séance';
-        $stravaId = $this->request->getGet('strava_id') ?? '';
+        $providerActivityId = $this->request->getGet('provider_activity_id') ?? '';
+        $provider = $this->request->getGet('provider') ?? '';
         $workoutId = $this->request->getGet('workout_id') ?? '';
 
         $db = \Config\Database::connect();
@@ -135,7 +168,8 @@ class Strength extends BaseController
         return view('strength/form', [
             'title'        => 'Renseigner : ' . $name,
             'date'         => $date,
-            'stravaId'     => $stravaId,
+            'providerActivityId' => $providerActivityId,
+            'provider'     => $provider,
             'workoutId'    => $workoutId,
             'exercises'    => $exercises,
             'muscleGroups' => $muscleGroups
@@ -147,19 +181,21 @@ class Strength extends BaseController
         $userId = auth()->id();
         $date = $this->request->getPost('date');
         $notes = $this->request->getPost('notes');
-        $stravaId = $this->request->getPost('strava_id');
+        $providerActivityId = $this->request->getPost('provider_activity_id');
+        $provider = $this->request->getPost('provider') ?: null;
         $workoutId = $this->request->getPost('workout_id');
         
         $workoutModel = new StrengthWorkoutModel();
         
         if (empty($workoutId)) {
             $existingWorkout = null;
-            if (!empty($stravaId)) {
+            if (!empty($providerActivityId) && !empty($provider)) {
                 $existingWorkout = $workoutModel->where('user_id', $userId)
-                                                ->where('strava_activity_id', $stravaId)
+                                                ->where('provider', $provider)
+                                                ->where('provider_activity_id', $providerActivityId)
                                                 ->first();
             }
-            if (!$existingWorkout && !empty($date)) {
+            if (!$existingWorkout && empty($providerActivityId) && !empty($date)) {
                 $existingWorkout = $workoutModel->where('user_id', $userId)
                                                 ->like('date', $date, 'after')
                                                 ->first();
@@ -169,19 +205,21 @@ class Strength extends BaseController
                 $workoutId = $existingWorkout['id'];
             } else {
                 $workoutDateTime = ($date ?: date('Y-m-d')) . ' 12:00:00';
-                if (!empty($stravaId)) {
+                if (!empty($providerActivityId) && !empty($provider)) {
                     $activityModel = new ActivityModel();
-                    $stravaAct = $activityModel->where('user_id', $userId)
-                                               ->where('strava_activity_id', $stravaId)
+                    $linkedActivity = $activityModel->where('user_id', $userId)
+                                               ->where('provider', $provider)
+                                               ->where('provider_activity_id', $providerActivityId)
                                                ->first();
-                    if ($stravaAct && !empty($stravaAct['started_at'])) {
-                        $workoutDateTime = $stravaAct['started_at'];
+                    if ($linkedActivity && !empty($linkedActivity['started_at'])) {
+                        $workoutDateTime = $linkedActivity['started_at'];
                     }
                 }
                 
                 $workoutId = $workoutModel->insert([
                     'user_id'            => $userId,
-                    'strava_activity_id' => $stravaId ?: null,
+                    'provider'           => $provider,
+                    'provider_activity_id' => $providerActivityId ?: null,
                     'date'               => $workoutDateTime, 
                     'notes'              => $notes ?: 'Séance saisie manuellement'
                 ]);
@@ -240,7 +278,11 @@ class Strength extends BaseController
             }
         }
 
-        $redirectId = $stravaId ?: $workoutId;
-        return redirect()->to('/workout/' . $redirectId)->with('success', 'Séries enregistrées avec succès !');
+        if (!empty($providerActivityId) && !empty($provider)) {
+            $redirect = site_url('workout/' . rawurlencode((string) $providerActivityId) . '?provider=' . rawurlencode((string) $provider));
+        } else {
+            $redirect = site_url('workout/local/' . (int) $workoutId);
+        }
+        return redirect()->to($redirect)->with('success', 'Séries enregistrées avec succès !');
     }
 }

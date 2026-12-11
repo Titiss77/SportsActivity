@@ -27,8 +27,9 @@ $this->setData([
         $addUrl = 'strength/form?date=' . date('Y-m-d', strtotime($workout['date']));
         if (!empty($workout['id'])) {
             $addUrl .= '&workout_id=' . esc($workout['id']);
-        } elseif (!empty($workout['strava_activity_id'])) {
-            $addUrl .= '&strava_id=' . esc($workout['strava_activity_id']);
+        } elseif (!empty($workout['provider_activity_id'])) {
+            $addUrl .= '&provider_activity_id=' . rawurlencode((string) $workout['provider_activity_id']);
+            $addUrl .= '&provider=' . rawurlencode((string) $workout['provider']);
         }
         ?>
         <a href="<?= site_url($addUrl) ?>" class="btn btn-outline-success fw-bold rounded-pill">

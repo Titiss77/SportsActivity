@@ -2,26 +2,26 @@
 // GRAPHIQUES DU TABLEAU DE BORD (DASHBOARD)
 // ==========================================
 const DashboardCharts = {
-    stravaChartInstance: null,
+    activityChartInstance: null,
 
-    initStrava: function (ctx, allActivities, labels, values) {
+    initActivities: function (ctx, allActivities, labels, values) {
         if (!ctx) return;
         const gradient = ctx.createLinearGradient(0, 0, 0, 250);
-        gradient.addColorStop(0, 'rgba(252, 76, 2, 0.4)');
-        gradient.addColorStop(1, 'rgba(252, 76, 2, 0.0)');
+        gradient.addColorStop(0, 'rgba(13, 110, 253, 0.25)');
+        gradient.addColorStop(1, 'rgba(13, 110, 253, 0.0)');
 
-        this.stravaChartInstance = new Chart(ctx, {
+        this.activityChartInstance = new Chart(ctx, {
             type: 'line',
             data: {
                 labels: labels,
                 datasets: [{
                     data: values,
-                    borderColor: '#fc4c02',
+                    borderColor: '#0d6efd',
                     backgroundColor: gradient,
                     borderWidth: 2, // Réduit pour un rendu plus léger
                     fill: true,
                     tension: 0.35,
-                    pointBackgroundColor: '#fc4c02',
+                    pointBackgroundColor: '#0d6efd',
                     pointBorderColor: '#ffffff',
                     pointBorderWidth: 1,
                     pointRadius: 3, // Réduit
@@ -46,12 +46,12 @@ const DashboardCharts = {
         const filter = document.getElementById('sportFilter');
         if (filter) {
             filter.addEventListener('change', (e) => {
-                this.updateStrava(e.target.value, allActivities, labels);
+                this.updateActivities(e.target.value, allActivities, labels);
             });
         }
     },
 
-    updateStrava: function (selectedSport, allActivities, defaultLabels) {
+    updateActivities: function (selectedSport, allActivities, defaultLabels) {
         let filteredDataByMonth = {};
         defaultLabels.forEach(label => { filteredDataByMonth[label] = 0; });
 
@@ -67,8 +67,8 @@ const DashboardCharts = {
         }
 
         const newValues = defaultLabels.map(label => Math.round(filteredDataByMonth[label] * 100) / 100);
-        this.stravaChartInstance.data.datasets[0].data = newValues;
-        this.stravaChartInstance.update();
+        this.activityChartInstance.data.datasets[0].data = newValues;
+        this.activityChartInstance.update();
     },
 
     initTonnage: function (ctx, labels, values) {

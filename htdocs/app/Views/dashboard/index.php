@@ -17,10 +17,10 @@ if (!function_exists('formatTime')) {
 
 <?= $this->section('content') ?>
 
-<?php if (!empty($userSettings['strava_access_token'])): ?>
+<?php if (!empty($userSettings['intervals_access_token'])): ?>
 <div class="card mb-4 border-0 bg-light">
     <div class="card-body py-2 d-flex flex-wrap justify-content-between align-items-center">
-        <form method="post" action="<?= site_url('strava/sync') ?>" class="d-flex flex-wrap gap-2 align-items-end">
+        <form method="post" action="<?= site_url('intervals/sync') ?>" class="d-flex flex-wrap gap-2 align-items-end">
             <?= csrf_field() ?>
             <div>
                 <label class="form-label mb-0 fw-semibold condensed-text text-muted">Du :</label>
@@ -32,25 +32,25 @@ if (!function_exists('formatTime')) {
                 <input type="date" name="end_date" class="form-control form-control-sm" required
                     value="<?= date('Y-m-d') ?>" max="<?= date('Y-m-d') ?>">
             </div>
-            <div><button class="btn btn-sm bg-strava" type="submit">Importer</button></div>
+            <div><button class="btn btn-sm btn-primary" type="submit">Importer</button></div>
         </form>
     </div>
 </div>
 <?php else: ?>
 <div class="alert alert-info border-0 shadow-sm">
-    <strong>Strava n'est pas connecté.</strong> Cliquez sur "Connecter Strava" en haut à droite pour lier votre compte.
+    <strong>Intervals.icu n'est pas connecté.</strong> Ouvrez votre profil pour lier votre compte.
 </div>
 <?php endif; ?>
 
 <?php if (empty($activitiesBySport) && empty($recentWorkouts)): ?>
 <div class="alert alert-info border-0 shadow-sm">
-    <strong>Aucune activité récente.</strong> Connectez Strava et importez vos activités pour voir vos statistiques ici.
+    <strong>Aucune activité récente.</strong> Connectez Intervals.icu et importez vos activités pour voir vos statistiques ici.
 </div>
 <?php else: ?>
 
 <?php if (!empty($activitiesBySport)): ?>
 <div class="mb-5">
-    <h2 class="h4 border-bottom pb-2 text-strava fw-bold">🔥 Cardio & Endurance</h2>
+    <h2 class="h4 border-bottom pb-2 text-primary fw-bold">🔥 Cardio & Endurance</h2>
     <div class="row g-4">
 
         <div class="col-12 col-xl-6">
@@ -66,7 +66,7 @@ if (!function_exists('formatTime')) {
                         <div class="list-group list-group-flush">
                             <?php foreach (array_slice($acts, 0, 5) as $activity): ?>
                             <div class="list-group-item">
-                                <a href="https://www.strava.com/activities/<?= esc($activity['strava_activity_id']) ?>"
+                                <a href="<?= esc(($activity['provider'] ?? 'strava') === 'intervals' ? 'https://intervals.icu/activities/' . rawurlencode((string) $activity['provider_activity_id']) : 'https://www.strava.com/activities/' . rawurlencode((string) $activity['provider_activity_id'])) ?>"
                                     target="_blank"
                                     class="fw-semibold text-truncate condensed-text text-dark text-decoration-none d-block">
                                     <?= esc($activity['name']) ?>
@@ -92,7 +92,7 @@ if (!function_exists('formatTime')) {
                     <div class="d-flex justify-content-between align-items-center mb-3">
                         <h3 class="h6 fw-bold mb-0 text-muted">Progression des Activités</h3>
                         <select id="sportFilter"
-                            class="form-select form-select-sm w-auto fw-semibold text-strava border-strava">
+                            class="form-select form-select-sm w-auto fw-semibold text-primary border-primary">
                             <option value="all">Tous les sports</option>
                             <?php foreach (array_keys($activitiesBySport) as $sName): ?>
                             <option value="<?= esc($sName) ?>"><?= esc($sName) ?></option>
@@ -100,7 +100,7 @@ if (!function_exists('formatTime')) {
                         </select>
                     </div>
                     <div style="height: 250px; position: relative;">
-                        <canvas id="stravaStyleChart"></canvas>
+                        <canvas id="activityChart"></canvas>
                     </div>
 
                     <div class="card mt-4 border-0 shadow-sm">
@@ -175,13 +175,16 @@ if (!function_exists('formatTime')) {
                     </div>
                     <div class="list-group list-group-flush">
                         <?php foreach ($recentWorkouts as $workout): ?>
-                        <?php 
-                                    $stravaId = $workout['strava_activity_id'];
-                                    $workoutId = $workout['local_workout_id'] ?? $stravaId;
+                        <?php
+                                    $providerActivityId = $workout['provider_activity_id'];
+                                    $provider = $workout['provider'] ?? 'strava';
+                                    $workoutUrl = !empty($workout['local_workout_id'])
+                                        ? site_url('workout/local/' . (int) $workout['local_workout_id'])
+                                        : site_url('workout/' . rawurlencode((string) $providerActivityId) . '?provider=' . rawurlencode((string) $provider));
                                 ?>
                         <div class="list-group-item py-2">
                             <div class="d-flex justify-content-between align-items-start mb-1">
-                                <a href="<?= site_url('workout/' . $workoutId) ?>"
+                                <a href="<?= esc($workoutUrl) ?>"
                                     class="fw-semibold workout-link text-truncate condensed-text pe-2"
                                     style="max-width: 80%;">
                                     <?= esc($workout['name']) ?>
@@ -224,10 +227,10 @@ if (!function_exists('formatTime')) {
 document.addEventListener("DOMContentLoaded", function() {
     Chart.defaults.maintainAspectRatio = false;
 
-    const ctxStrava = document.getElementById('stravaStyleChart')?.getContext('2d');
-    if (ctxStrava) {
-        DashboardCharts.initStrava(
-            ctxStrava,
+    const ctxActivities = document.getElementById('activityChart')?.getContext('2d');
+    if (ctxActivities) {
+        DashboardCharts.initActivities(
+            ctxActivities,
             <?= json_encode($rawActivitiesForChart ?? []) ?>,
             <?= json_encode(array_column($monthlyDistance ?? [], 'month_key')) ?>,
             <?= json_encode(array_map(static fn($row) => round(((float) $row['distance_meters']) / 1000, 2), $monthlyDistance ?? [])) ?>

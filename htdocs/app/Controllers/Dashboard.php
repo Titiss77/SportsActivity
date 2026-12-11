@@ -16,53 +16,14 @@ class Dashboard extends BaseController
         
         if (!$userSettings) {
             $userSettings = [
-                'strava_access_token' => null,
+                'intervals_access_token' => null,
                 'goal_ride_km' => 300,
                 'goal_run_km' => 60,
                 'goal_swim_km' => 20,
                 'goal_walk_km' => 20,
             ];
-        } else {
-            // Vérification et rafraîchissement automatique du token Strava
-            if (!empty($userSettings['strava_refresh_token'])) {
-                if (empty($userSettings['strava_expires_at']) || $userSettings['strava_expires_at'] < (time() + 300)) {
-                    $client = \Config\Services::curlrequest();
-                    try {
-                        $response = $client->post('https://www.strava.com/oauth/token', [
-                            'form_params' => [
-                                'client_id'     => env('STRAVA_CLIENT_ID'),
-                                'client_secret' => env('STRAVA_CLIENT_SECRET'),
-                                'grant_type'    => 'refresh_token',
-                                'refresh_token' => $userSettings['strava_refresh_token'],
-                            ],
-                            'http_errors' => false
-                        ]);
-
-                        if ($response->getStatusCode() === 200) {
-                            $data = json_decode($response->getBody(), true);
-                            $updateData = [
-                                'strava_access_token'  => $data['access_token'],
-                                'strava_refresh_token' => $data['refresh_token'],
-                                'strava_expires_at'    => $data['expires_at']
-                            ];
-                            $db->table('user_settings')->where('user_id', $userId)->update($updateData);
-                            $userSettings = array_merge($userSettings, $updateData);
-                        } else {
-                            $clearData = [
-                                'strava_access_token'  => null,
-                                'strava_refresh_token' => null,
-                                'strava_expires_at'    => null
-                            ];
-                            $db->table('user_settings')->where('user_id', $userId)->update($clearData);
-                            $userSettings = array_merge($userSettings, $clearData);
-                        }
-                    } catch (\Exception $e) {
-                        $userSettings['strava_access_token'] = null;
-                    }
-                }
-            }
         }
-        
+
         $activityModel = new ActivityModel();
         $strengthModel = new WorkoutSetModel();
         $workoutModel  = new StrengthWorkoutModel();
@@ -90,11 +51,12 @@ class Dashboard extends BaseController
 
         $localWorkouts = $workoutModel->where('user_id', $userId)->findAll();
         $localWorkoutIdsByDate = [];
-        $localWorkoutIdsByStrava = [];
+        $localWorkoutIdsByProviderActivity = [];
         foreach ($localWorkouts as $lw) {
             $localWorkoutIdsByDate[date('Y-m-d', strtotime($lw['date']))] = $lw['id'];
-            if (!empty($lw['strava_activity_id'])) {
-                $localWorkoutIdsByStrava[$lw['strava_activity_id']] = $lw['id'];
+            if (!empty($lw['provider_activity_id']) && !empty($lw['provider'])) {
+                $key = $lw['provider'] . ':' . $lw['provider_activity_id'];
+                $localWorkoutIdsByProviderActivity[$key] = $lw['id'];
             }
         }
         
@@ -105,10 +67,10 @@ class Dashboard extends BaseController
             
             if ($sport === 'WeightTraining') {
                 $dateKey = date('Y-m-d', strtotime($act['started_at']));
-                $stravaId = $act['strava_activity_id'];
+                $providerActivityKey = ($act['provider'] ?? 'strava') . ':' . $act['provider_activity_id'];
                 
                 $act['local_volume'] = $tonnageByDate[$dateKey] ?? null;
-                $act['local_workout_id'] = $localWorkoutIdsByStrava[$stravaId] ?? ($localWorkoutIdsByDate[$dateKey] ?? null);
+                $act['local_workout_id'] = $localWorkoutIdsByProviderActivity[$providerActivityKey] ?? ($localWorkoutIdsByDate[$dateKey] ?? null);
                 
                 $recentWorkouts[] = $act;
                 continue;

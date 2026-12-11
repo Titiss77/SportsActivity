@@ -27,8 +27,10 @@ class WorkoutSetModel extends Model
                 SUM(ws.reps * ws.weight) as total_volume_kg
             FROM strength_workouts sw
             JOIN workout_sets ws ON sw.id = ws.workout_id
-            LEFT JOIN strava_activities sa 
-                    ON sw.strava_activity_id = sa.strava_activity_id AND sa.user_id = sw.user_id
+            LEFT JOIN activities sa 
+                    ON sw.provider = sa.provider
+                    AND sw.provider_activity_id = sa.provider_activity_id
+                    AND sa.user_id = sw.user_id
             WHERE sw.user_id = ?
             GROUP BY workout_date
             ORDER BY workout_date ASC
@@ -47,8 +49,10 @@ class WorkoutSetModel extends Model
                 MAX(ROUND(ws.weight * (1 + (ws.reps / 30)), 1)) as estimated_1rm
             FROM strength_workouts sw
             JOIN workout_sets ws ON sw.id = ws.workout_id
-            LEFT JOIN strava_activities sa 
-                    ON sw.strava_activity_id = sa.strava_activity_id AND sa.user_id = sw.user_id
+            LEFT JOIN activities sa 
+                    ON sw.provider = sa.provider
+                    AND sw.provider_activity_id = sa.provider_activity_id
+                    AND sa.user_id = sw.user_id
             WHERE ws.exercise_id = ? AND sw.user_id = ?
             GROUP BY workout_date
             ORDER BY workout_date ASC

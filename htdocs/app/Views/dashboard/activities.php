@@ -91,7 +91,7 @@ td {
                     <tr>
                         <td><?= esc($activity['started_at'] ?: 'N/A') ?></td>
                         <td>
-                            <a href="https://www.strava.com/activities/<?= esc($activity['strava_activity_id']) ?>"
+                            <a href="<?= esc(($activity['provider'] ?? 'strava') === 'intervals' ? 'https://intervals.icu/activities/' . rawurlencode((string) $activity['provider_activity_id']) : 'https://www.strava.com/activities/' . rawurlencode((string) $activity['provider_activity_id'])) ?>"
                                 target="_blank"
                                 class="fw-semibold text-truncate condensed-text text-dark text-decoration-none d-block">
                                 <?= esc($activity['name']) ?>

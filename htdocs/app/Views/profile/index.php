@@ -12,6 +12,27 @@ $this->setData([
 <?= $this->section('content') ?>
 <div class="container" style="max-width: 700px;">
     <div class="card mb-4 border-0 shadow-sm">
+        <div class="card-header bg-white py-3 fw-bold text-primary">Synchronisation des activités</div>
+        <div class="card-body">
+            <?php if (!empty($settings['intervals_access_token'])): ?>
+            <p class="mb-1">Compte Intervals.icu connecté
+                <?php if (!empty($settings['intervals_athlete_name'])): ?>
+                sous le nom de <strong><?= esc($settings['intervals_athlete_name']) ?></strong>
+                <?php endif; ?>
+            </p>
+            <small class="d-block text-muted mb-3">La synchronisation importe les activités visibles dans Intervals.icu. Les activités qui y ont été importées depuis Strava ne sont pas fournies par son API.</small>
+            <form action="<?= site_url('intervals/disconnect') ?>" method="post">
+                <?= csrf_field() ?>
+                <button class="btn btn-outline-danger" type="submit">Déconnecter Intervals.icu</button>
+            </form>
+            <?php else: ?>
+            <p class="text-muted">Connectez Intervals.icu pour importer les activités enregistrées dans ce compte. Pour synchroniser COROS, reliez d’abord COROS directement à Intervals.icu.</p>
+            <a class="btn btn-primary" href="<?= site_url('intervals/connect') ?>">Connecter Intervals.icu</a>
+            <?php endif; ?>
+        </div>
+    </div>
+
+    <div class="card mb-4 border-0 shadow-sm">
         <div class="card-header bg-white py-3 fw-bold text-primary">Sécurité du Compte</div>
         <div class="card-body">
             <form action="<?= site_url('profile/updateAccount') ?>" method="post">

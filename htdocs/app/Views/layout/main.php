@@ -33,19 +33,8 @@
 
             <?php if (!isset($hideNavLinks) || !$hideNavLinks): ?>
             <div class="d-flex flex-wrap gap-2">
-                <?php if (empty($userSettings['strava_access_token']) && current_url() == site_url('/')): ?>
-                <a href="<?= site_url('strava/connect') ?>" class="d-inline-block text-decoration-none"
-                    title="Connect with Strava">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 48" width="200" height="32"
-                        style="border-radius: 4px; display: block;">
-                        <rect width="230" height="48" rx="4" fill="#fc4c02" />
-                        <path fill="#ffffff" d="M25.7 11.2l-7.8 15.4h4.6l3.2-6.4 3.2 6.4h4.6l-7.8-15.4z" />
-                        <path fill="#fda580" d="M31.4 26.6l-3.2 6.4-3.2-6.4h-3.5l6.7 13.2 6.7-13.2h-3.5z" />
-                        <text x="50" y="29" fill="#ffffff"
-                            font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif"
-                            font-size="13" font-weight="700" letter-spacing="0.4">CONNECT WITH STRAVA</text>
-                    </svg>
-                </a>
+                <?php if (empty($userSettings['intervals_access_token'] ?? null) && current_url() === site_url('/')): ?>
+                <a class="btn btn-primary btn-sm" href="<?= site_url('profile') ?>">Connecter Intervals.icu</a>
                 <?php endif; ?>
                 <a class="btn btn-outline-success btn-sm" href="<?= site_url('activites') ?>">Historique</a>
                 <a class="btn btn-outline-secondary btn-sm" href="<?= site_url('profile') ?>">Mon Profil

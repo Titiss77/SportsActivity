@@ -6,7 +6,7 @@ use CodeIgniter\Model;
 
 class ActivityModel extends Model
 {
-    protected $table            = 'strava_activities';
+    protected $table            = 'activities';
     protected $primaryKey       = 'id';
     protected $returnType       = 'array';
     protected $useAutoIncrement = true;
@@ -16,7 +16,8 @@ class ActivityModel extends Model
 
     protected $allowedFields = [
         'user_id',
-        'strava_activity_id',
+        'provider',
+        'provider_activity_id',
         'name',
         'sport',
         'started_at',
@@ -42,7 +43,7 @@ class ActivityModel extends Model
     {
         $sql = "
             SELECT * 
-            FROM strava_activities WHERE user_id = ?
+            FROM activities WHERE user_id = ?
             ORDER BY started_at DESC;
         ";
         return $this->db->query($sql, [$userId])->getResultArray();
@@ -59,7 +60,7 @@ class ActivityModel extends Model
                        FLOOR((COALESCE(SUM(duration_seconds), 0) % 3600) / 60), 'min ',
                        COALESCE(SUM(duration_seconds), 0) % 60, 's'
                    ) AS total_duration
-            FROM strava_activities
+            FROM activities
             WHERE user_id = ?
             GROUP BY sport
             ORDER BY total_activities DESC
@@ -78,7 +79,7 @@ class ActivityModel extends Model
                     FLOOR((COALESCE(SUM(duration_seconds), 0) % 3600) / 60), 'min ',
                     COALESCE(SUM(duration_seconds), 0) % 60, 's'
                 ) AS total_duration
-            FROM strava_activities
+            FROM activities
             WHERE user_id = ?
         ";
         return $this->db->query($sql, [$userId])->getRowArray();
@@ -90,7 +91,7 @@ class ActivityModel extends Model
         $sql = "
             SELECT DATE_FORMAT(started_at, '%Y-%m') AS month_key,
                    COALESCE(SUM(distance_meters), 0) AS distance_meters
-            FROM strava_activities
+            FROM activities
             WHERE user_id = ?
               AND sport NOT IN ('WeightTraining', 'Workout')
               AND started_at >= DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL ? MONTH), '%Y-%m-01')
@@ -100,20 +101,47 @@ class ActivityModel extends Model
         return $this->db->query($sql, [$userId, $months])->getResultArray();
     }
 
-    public function upsertFromStrava(array $activity): bool
+    public function upsertFromIntervals(int $userId, array $activity): bool
     {
-        if (empty($activity['strava_activity_id'])) {
+        if (empty($activity['id'])) {
             return false;
         }
 
-        $existing = $this->where('strava_activity_id', (string) $activity['strava_activity_id'])->first();
-        $activity['synced_at'] = date('Y-m-d H:i:s');
+        $startedAt = !empty($activity['start_date_local'])
+            ? $activity['start_date_local']
+            : ($activity['start_date'] ?? null);
+        $startTimestamp = $startedAt ? strtotime((string) $startedAt) : false;
+        $startedAt = $startTimestamp !== false ? date('Y-m-d H:i:s', $startTimestamp) : null;
+        $duration = $activity['moving_time'] ?? $activity['elapsed_time'] ?? null;
+        $distance = $activity['icu_distance'] ?? $activity['distance'] ?? null;
+
+        $record = [
+            'user_id'              => $userId,
+            'provider'             => 'intervals',
+            'provider_activity_id' => (string) $activity['id'],
+            'name'                 => $activity['name'] ?? 'Activité Intervals.icu',
+            'sport'                => $activity['type'] ?? $activity['sport_type'] ?? 'Inconnu',
+            'started_at'           => $startedAt,
+            'duration_seconds'     => $duration !== null ? max(0, (int) round((float) $duration)) : null,
+            'distance_meters'      => $distance !== null ? max(0, (float) $distance) : null,
+            'avg_heart_rate'       => isset($activity['average_heartrate']) ? (int) round((float) $activity['average_heartrate']) : null,
+            'max_heart_rate'       => isset($activity['max_heartrate']) ? (int) round((float) $activity['max_heartrate']) : null,
+            'elevation_gain_m'     => isset($activity['total_elevation_gain']) ? (float) $activity['total_elevation_gain'] : null,
+            'avg_speed_mps'        => isset($activity['average_speed']) ? (float) $activity['average_speed'] : null,
+            'raw_data'             => json_encode($activity, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            'synced_at'            => date('Y-m-d H:i:s'),
+        ];
+
+        $existing = $this->where('user_id', $userId)
+            ->where('provider', 'intervals')
+            ->where('provider_activity_id', $record['provider_activity_id'])
+            ->first();
 
         if ($existing) {
-            return $this->update($existing['id'], $activity);
+            return $this->update($existing['id'], $record);
         }
 
-        return (bool) $this->insert($activity);
+        return (bool) $this->insert($record);
     }
 
     public function getCurrentMonthStats(int $userId): array
@@ -123,7 +151,7 @@ class ActivityModel extends Model
                    COUNT(*) as total_sessions, 
                    COALESCE(SUM(distance_meters), 0) AS total_distance,
                    COALESCE(SUM(duration_seconds), 0) AS total_time
-            FROM strava_activities
+            FROM activities
             WHERE user_id = ?
               AND MONTH(started_at) = MONTH(CURDATE())
               AND YEAR(started_at) = YEAR(CURDATE())
@@ -136,7 +164,7 @@ class ActivityModel extends Model
     {
         $sql = "
             SELECT started_at
-            FROM strava_activities 
+            FROM activities 
             WHERE user_id = ? 
               AND started_at IS NOT NULL
               AND duration_seconds >= 60
@@ -190,21 +218,4 @@ class ActivityModel extends Model
         ];
     }
 
-    public function deleteMissingActivities(int $userId, string $startDate, string $endDate, array $keptStravaIds): int
-    {
-        $builder = $this->where('user_id', $userId)
-                        ->where('started_at >=', $startDate . ' 00:00:00')
-                        ->where('started_at <=', $endDate . ' 23:59:59');
-
-        if (!empty($keptStravaIds)) {
-            $builder->whereNotIn('strava_activity_id', $keptStravaIds);
-        }
-
-        $count = $builder->countAllResults(false);
-        if ($count > 0) {
-            $builder->delete();
-        }
-        
-        return $count;
-    }
 }
